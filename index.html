@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vintage Mechanical Typewriter</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;700&family=Courier+Prime:wght@400;700&family=Scheherazade+New:wght@400;700&family=Special+Elite&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--line:rgba(212,175,118,.3);--accent:#d4af76;--text:#f3ece1;--muted:#a6998a}
+*{box-sizing:border-box;user-select:none}
+body{margin:0;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;color:var(--text);background:linear-gradient(180deg,#2b201a,#17110e)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;background:rgba(24,19,16,.95);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:11.5px;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+.toolbar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:100;width:max-content;max-width:97vw}
+.panel{position:fixed;left:50%;transform:translateX(-50%);z-index:99;display:none;width:max-content;max-width:97vw;border-color:var(--accent)}
+.panel.open{display:flex}
+.group{display:flex;gap:5px;align-items:center;flex-wrap:wrap;padding:0 4px}
+.bar label{color:var(--muted)}
+.bar select,.bar input[type=text],.bar input[type=number],.bar button{background:rgba(255,255,255,.07);color:var(--text);border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:4px 8px;font-size:11.5px}
+.bar input[type=text]{user-select:text;width:130px}
+.bar input[type=number]{user-select:text;width:58px}
+.bar input[type=range]{width:70px;accent-color:var(--accent)}
+.bar input[type=color]{width:28px;height:24px;padding:0;border:0;background:none;cursor:pointer}
+.bar select option{background:#231c18}
+.bar button{cursor:pointer}
+.bar button.active{background:rgba(212,175,118,.3);border-color:var(--accent)}
+.sw{width:22px;height:22px;padding:0!important;border-radius:50%!important}
+.sw.active{box-shadow:0 0 0 2px var(--accent)}
+#stage{position:fixed;inset:0;overflow:hidden}
+#paper{position:absolute;top:0;left:0;transform-origin:0 0;cursor:text;box-shadow:0 20px 60px rgba(0,0,0,.65);transition:transform .085s ease-out;touch-action:none}
+#paper.stamping{cursor:crosshair;transition:none}
+#stage.scroll{overflow:auto;padding:200px 20px 300px}
+#stage.scroll #paper{position:relative;transform:none!important;display:block;margin:0 auto}
+#stage.scroll .rail,#stage.scroll .head{display:none}
+.rail{position:fixed;left:0;right:0;top:calc(42vh + 12px);height:12px;background:linear-gradient(#6a635d,#0e0d0c);border-top:1px solid rgba(255,255,255,.25);box-shadow:0 8px 18px rgba(0,0,0,.45);pointer-events:none;z-index:10}
+.rail.off{display:none}
+.head{position:fixed;left:50%;top:calc(42vh + 10px);width:2px;height:16px;margin-left:-1px;background:#b82923;pointer-events:none;z-index:20;transition:left .085s ease-out}
+.arm{position:absolute;left:-8px;top:16px;width:18px;height:80px;background:linear-gradient(90deg,#4e4a45,#d8d2c7,#2b2825);clip-path:polygon(0 0,100% 0,100% 25%,65% 25%,65% 100%,35% 100%,35% 25%,0 25%);opacity:0}
+.arm.strike{animation:strike .12s ease-out}
+@keyframes strike{0%{opacity:.9;transform:translateY(30px)}45%{opacity:.9;transform:translateY(-8px)}100%{opacity:0;transform:translateY(30px)}}
+.head.off .arm{display:none}
+.kb{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:90;width:min(860px,100vw);padding:10px 8px 12px;background:linear-gradient(#272320,#141210);border-radius:16px 16px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.8)}
+.kb.off{display:none}
+.row{display:flex;justify-content:center;gap:5px;margin-bottom:6px;direction:ltr}
+.key{flex:1;max-width:46px;height:40px;border-radius:20px;border:2px solid #b8aa96;background:#2b2724;color:var(--text);font:700 15px 'Courier Prime','Amiri',monospace;box-shadow:0 4px 0 #0a0908;padding:0;cursor:pointer;touch-action:manipulation}
+.key:active,.key.down,.key.on{transform:translateY(3px);box-shadow:0 1px 0 #0a0908;background:#4a4037}
+.key.wide{max-width:84px;flex:1.7;font-size:11px}
+.key.space{max-width:320px;flex:6;border-radius:10px;font-size:11px}
+#status{position:fixed;right:10px;top:auto;bottom:6px;z-index:95;background:rgba(20,16,13,.9);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:11px;color:var(--muted);pointer-events:none}
+@media(max-width:700px){.row{gap:2px}.key{height:34px;font-size:13px;border-width:1px}.toolbar{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}.toolbar .group{flex-wrap:nowrap}.toolbar button{white-space:nowrap}}
+.key canvas{display:block;margin:0 auto;pointer-events:none}
+.key small{display:block;font:9px system-ui;color:var(--accent);line-height:9px}
+#guide{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:12px}
+#guide.open{display:flex}
+#guide .box{background:#221b17;border:1px solid var(--accent);border-radius:14px;width:min(720px,100%);max-height:100%;overflow:auto;padding:16px 18px;font-size:13px;line-height:1.55}
+#guide h2{margin:0 0 6px;font-size:18px}#guide h3{margin:18px 0 4px;color:var(--accent);font-size:15px}
+.chart{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:8px}
+.chart div{background:#f4ebd8;color:#1a1917;border-radius:8px;text-align:center;padding:6px 0 3px;font-weight:700}
+.chart canvas{display:block;margin:0 auto}
+#guide button{float:right;background:none;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 10px;cursor:pointer}
+#textBox{width:100%;height:min(160px,28vh);resize:vertical;user-select:text;background:#f4ebd8;color:#1a1917;border-radius:8px;padding:8px 10px;font:15px/1.6 'Courier Prime','Amiri',monospace}
+</style>
+</head>
+<body>
+
+<div class="bar toolbar" id="toolbar">
+  <div class="group">
+    <select id="paperSize" title="Paper size"><option value="a4">A4</option><option value="letter">Letter</option><option value="custom">Custom (mm)</option></select>
+    <span id="custom" style="display:none"><input type="number" id="cw" value="180" min="80" max="420">×<input type="number" id="ch" value="250" min="80" max="594"></span>
+    <select id="tint" title="Paper type">
+      <option value="white">Crisp White</option><option value="cream" selected>Aged Cream</option><option value="parchment">Parchment</option>
+      <option value="manuscript">Old Manuscript</option><option value="kraft">Kraft</option><option value="lined">Lined Notebook</option>
+      <option value="legal">Yellow Legal Pad</option><option value="grid">Graph</option><option value="dots">Dot Grid</option>
+      <option value="airmail">Airmail</option><option value="blueprint">Blueprint</option><option value="black">Black Card</option>
+    </select>
+  </div>
+  <div class="group">
+    <select id="font" title="Font">
+      <option value="'Courier Prime', 'Amiri', monospace">Courier Prime</option>
+      <option value="'Special Elite', 'Amiri', serif">Special Elite</option>
+      <option value="'Amiri', serif">Amiri (عربي)</option>
+      <option value="'Cairo', sans-serif">Cairo (عربي)</option>
+      <option value="'Scheherazade New', serif">Scheherazade (عربي)</option>
+    </select>
+    <input type="number" id="fontSize" value="20" min="12" max="48" title="Font size">
+    <button id="dir">LTR (EN)</button>
+    <select id="script" title="Alphabet"><option value="-1">English letters</option><option value="0">Alien: Orbital</option><option value="1">Alien: Shard</option><option value="2">Alien: Constellation</option><option value="3">Alien: Tide</option></select>
+    <button id="infoBtn" title="Alien alphabet guide">ⓘ Guide</button>
+  </div>
+  <div class="group"><label>Ink</label>
+    <button class="sw active" data-ink="#1a1917" style="background:#1a1917" title="Black"></button>
+    <button class="sw" data-ink="#a8201a" style="background:#a8201a" title="Red"></button>
+    <button class="sw" data-ink="#1f3f8f" style="background:#1f3f8f" title="Blue"></button>
+    <button class="sw" data-ink="#1f6b45" style="background:#1f6b45" title="Green"></button>
+    <button class="sw" data-ink="tape" style="background:#fff" title="Correction tape"></button>
+    <input type="color" id="custInk" value="#6a2c91" title="Custom ink color">
+  </div>
+  <div class="group">
+    <button id="stampBtn">Stamp</button>
+    <button id="scrollBtn">Scroll: OFF</button>
+    <button id="eraseBtn">Erase: OFF</button>
+    <button id="marginBtn" class="active">Margins</button>
+    <button id="headBtn" class="active">Typehead</button>
+    <button id="moveBtn" title="Choose what moves while typing">Moves: Paper</button>
+    <button id="railBtn" class="active" title="Horizontal carriage line">Line</button>
+    <button id="kbBtn" class="active">Keyboard</button>
+    <button id="soundBtn" class="active">Sound</button>
+    <input type="range" id="vol" min="0" max="1" step=".05" value=".6" title="Volume">
+  </div>
+  <div class="group">
+    <button id="textBtn" title="Copy your text or paste new text">Copy / Paste</button><button id="dateBtn" title="Print today's date at the bottom of the page">Date on page: OFF</button><button id="clearTextBtn" title="Erase all text, keep stamps">Clear text</button><button id="clearBtn" title="Erase text and stamps">Clear all</button><button id="png">PNG</button><button id="jpg">JPG</button><button id="pdf">PDF</button>
+  </div>
+</div>
+
+<div class="bar panel" id="panel">
+  <div class="group"><input type="text" id="sText" value="مكتب الأرشيف" maxlength="48" dir="auto" placeholder="Top text"><input type="text" id="sMid" value="معتمد" maxlength="24" dir="auto" placeholder="Center text"><input type="text" id="sSub" value="APPROVED" maxlength="48" dir="auto" placeholder="Bottom text"><button id="today">Today</button></div>
+  <div class="group"><label><input type="checkbox" id="sCurve" checked> Curved text</label><label><input type="checkbox" id="sStars" checked> Stars</label></div>
+  <div class="group"><select id="sShape"><option value="round">Round</option><option value="oval">Oval</option><option value="rect">Rectangle</option></select><input type="color" id="sColor" value="#9e1b1b"></div>
+  <div class="group"><label>Size</label><input type="range" id="sSize" min="70" max="280" value="140"><label>Angle</label><input type="range" id="sRot" min="-180" max="180" value="-8"><label>Ink</label><input type="range" id="sOp" min=".3" max="1" step=".05" value=".9"><label>Wear</label><input type="range" id="sWear" min="0" max="1" step=".05" value=".35"></div>
+  <div class="group"><button id="sDelete">Delete selected</button><button id="sUndo">Undo</button><button id="sDone">Done</button></div>
+  <div style="width:100%;text-align:center;color:var(--muted)">Tap the paper to stamp • drag a stamp to move it • tap a stamp to edit it</div>
+</div>
+
+<div class="bar panel" id="textPanel" style="width:min(640px,97vw)">
+  <textarea id="textBox" dir="auto" placeholder="Your typed text appears here. Edit it or paste new text." aria-label="Page text"></textarea>
+  <div class="group"><button id="copyBtn">Copy all</button><button id="pasteBtn">Paste</button><button id="addBtn">Add to page</button><button id="replaceBtn">Replace page text</button><button id="closeTextBtn">Close</button></div>
+  <span id="textMsg" role="status" style="width:100%;text-align:center;color:var(--accent)"></span>
+</div>
+
+<div id="stage">
+  <div class="rail" id="rail"></div>
+  <canvas id="paper"></canvas>
+  <div class="head" id="head"><div class="arm" id="arm"></div></div>
+</div>
+<div class="kb" id="kb"></div>
+<div id="guide" role="dialog" aria-modal="true"><div class="box" id="guideBox"></div></div>
+<div id="status"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const paper = $('paper'), stage = $('stage'), ctx = paper.getContext('2d');
+const MM = 3.7795275591, MX = 68, MY = 72;
+
+const S = {
+  wmm:210, hmm:297, paperType:'cream', headMoves:false, font:$('font').value, size:20,
+  lines:[{dir:'ltr', cells:[]}], li:0, col:0,
+  script:-1, dateOn:false, dir:'ltr', ink:'#1a1917', erase:false, margins:true, scroll:false,
+  stampMode:false, stamps:[], sel:null, history:[], shift:false, caps:false, bell:false, full:false
+};
+const W = () => Math.round(S.wmm*MM), H = () => Math.round(S.hmm*MM);
+const lineH = () => Math.round(S.size*1.65);
+const line = () => S.lines[S.li];
+
+/* ---------- Sound ---------- */
+let ac, noiseBuf, soundOn = true;
+function audio(){
+  const A = window.AudioContext || window.webkitAudioContext;
+  if(!A) return null;
+  if(!ac){
+    ac = new A();
+    noiseBuf = ac.createBuffer(1, ac.sampleRate*.3, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  }
+  if(ac.state==='suspended') ac.resume();
+  return ac;
+}
+function env(src, gain, dur, t, filter){
+  const g = ac.createGain();
+  g.gain.setValueAtTime(Math.max(.001, gain*$('vol').value), t);
+  g.gain.exponentialRampToValueAtTime(.0005, t+dur);
+  (filter ? src.connect(filter) : src).connect(g);
+  g.connect(ac.destination); src.start(t); src.stop(t+dur+.02);
+}
+function noise(type, freq, gain, dur, delay=0){
+  const s = ac.createBufferSource(); s.buffer = noiseBuf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  env(s, gain, dur, ac.currentTime+delay, f);
+}
+function tone(type, f1, f2, gain, dur, delay=0){
+  const o = ac.createOscillator(), t = ac.currentTime+delay;
+  o.type = type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  env(o, gain, dur, t);
+}
+function play(kind){
+  if(!soundOn || !audio() || +$('vol').value===0) return;
+  if(kind==='key'){ noise('bandpass', 1800+Math.random()*700, .55, .045); tone('triangle',160,48,.32,.06); }
+  if(kind==='space') noise('lowpass', 700, .45, .085);
+  if(kind==='bell') [2420,4860].forEach((f,i)=>tone('sine',f,f,.3/(i+1),1));
+  if(kind==='return'){ for(let i=0;i<6;i++) noise('bandpass',1400+i*160,.16,.018,i*.022); tone('triangle',160,52,.55,.1,.14); }
+  if(kind==='stamp'){ tone('sine',135,34,.85,.17); noise('lowpass',500,.4,.08); }
+}
+
+/* ---------- Alien alphabets (original vector glyphs, drawn in a 4 x 6 box) ---------- */
+const TAU = Math.PI*2;
+const L = (g,...p) => { g.beginPath(); g.moveTo(p[0],p[1]); for(let i=2;i<p.length;i+=2) g.lineTo(p[i],p[i+1]); g.stroke(); };
+const A = (g,x,y,r,a=0,b=TAU) => { g.beginPath(); g.arc(x,y,r,a,b); g.stroke(); };
+const D = (g,x,y,r=.45) => { g.beginPath(); g.arc(x,y,r,0,TAU); g.fill(); };
+const Q = (g,a,b,c,d,e,f) => { g.beginPath(); g.moveTo(a,b); g.quadraticCurveTo(c,d,e,f); g.stroke(); };
+/* Each letter = one shape (A-E, F-J ... repeats every 5) + one mark (changes every 5 letters) */
+const SCRIPTS = [
+ {name:'Orbital', about:'Planets and moons. The shape cycles every five letters: full ring, upper arc, lower arc, left arc, right arc. The mark changes every five letters: core dot, axis, equator, moon above, tail below, comet slash.',
+  shapes:[g=>A(g,2,3,1.8), g=>A(g,2,3.6,1.8,Math.PI,TAU), g=>A(g,2,2.4,1.8,0,Math.PI), g=>A(g,2.8,3,1.8,Math.PI/2,Math.PI*1.5), g=>A(g,1.2,3,1.8,-Math.PI/2,Math.PI/2)],
+  marks:[g=>D(g,2,3), g=>L(g,2,1.6,2,4.4), g=>L(g,.6,3,3.4,3), g=>D(g,2,.3), g=>L(g,2,4.8,2,6), g=>L(g,.3,5.6,3.7,.4)]},
+ {name:'Shard', about:'Carved runes. Shapes cycle: straight stem, leaning stem, twin stems, broken stem, forked stem. Marks change every five letters: high flag, low flag, crossbar, roof, root, notch dot.',
+  shapes:[g=>L(g,2,.5,2,5.5), g=>L(g,3,.5,1,5.5), g=>{L(g,1.2,.5,1.2,5.5);L(g,2.8,.5,2.8,5.5);}, g=>L(g,1.3,.5,2.7,3,1.3,5.5), g=>{L(g,.8,.5,2,2.6,3.2,.5);L(g,2,2.6,2,5.5);}],
+  marks:[g=>L(g,2,1,4,2.4), g=>L(g,2,5,0,3.6), g=>L(g,0,3,4,3), g=>L(g,0,1.4,2,0,4,1.4), g=>L(g,0,4.6,2,6,4,4.6), g=>{D(g,3.7,3.9);D(g,.3,2.1);}]},
+ {name:'Constellation', about:'Star maps: lines joining dots. Shapes cycle: falling line, rising line, angle, triangle, zigzag. Marks change every five letters: one star above, one below, two above, two below, side star, ringed star.',
+  shapes:[g=>{L(g,.5,1.8,3.5,4.2);D(g,.5,1.8);D(g,3.5,4.2);}, g=>{L(g,.5,4.2,3.5,1.8);D(g,.5,4.2);D(g,3.5,1.8);}, g=>{L(g,.5,1.8,.5,4.2,3.5,4.2);D(g,.5,1.8);D(g,3.5,4.2);}, g=>{L(g,2,1.8,3.6,4.2,.4,4.2,2,1.8);D(g,2,1.8);}, g=>{L(g,.4,4.2,1.4,1.8,2.6,4.2,3.6,1.8);D(g,.4,4.2);D(g,3.6,1.8);}],
+  marks:[g=>D(g,2,.4,.6), g=>D(g,2,5.6,.6), g=>{D(g,.8,.4);D(g,3.2,.4);}, g=>{D(g,.8,5.6);D(g,3.2,5.6);}, g=>{D(g,3.8,3,.55);L(g,2.6,3,3.8,3);}, g=>{D(g,2,.7,.25);A(g,2,.7,.7);}]},
+ {name:'Tide', about:'Flowing water script. Shapes cycle: wave, hook, double curve, spiral, drop. Marks change every five letters: pearl above, pearl below, undertow line, crest line, bubble, dive stroke.',
+  shapes:[g=>{Q(g,0,3,1,.8,2,3);Q(g,2,3,3,5.2,4,3);}, g=>{L(g,3,1.5,3,3.5);A(g,2,3.5,1,0,Math.PI);}, g=>{Q(g,.5,1.6,4,2,2,3);Q(g,2,3,0,4,3.5,4.4);}, g=>{A(g,2,3,1.6,0,Math.PI*1.6);A(g,2.2,3,.7,0,Math.PI);}, g=>{Q(g,2,1.4,-.6,4.4,2,4.4);Q(g,2,4.4,4.6,4.4,2,1.4);}],
+  marks:[g=>D(g,2,.5,.55), g=>D(g,2,5.5,.55), g=>Q(g,.3,5.2,2,6.2,3.7,5.2), g=>Q(g,.3,.8,2,-.2,3.7,.8), g=>A(g,3.4,1,.6), g=>Q(g,.4,.4,1,4,3.6,5.8)]}
+];
+const PUA = 0xE000;
+const isAlien = ch => { const n = ch.charCodeAt(0)-PUA; return n>=0 && n<SCRIPTS.length*64; };
+const encode = (script,ch) => String.fromCharCode(PUA+script*64+ch.toLowerCase().charCodeAt(0)-97+(ch===ch.toUpperCase()?32:0));
+/* x = left edge, y = baseline */
+function glyph(g, ch, x, y, size, color){
+  const n = ch.charCodeAt(0)-PUA, sc = SCRIPTS[Math.floor(n/64)], code = n%64, i = code%32;
+  const u = size*.125;
+  g.save(); g.translate(x+size*.08, y-u*6); g.scale(u,u);
+  g.strokeStyle = g.fillStyle = color; g.lineWidth = .55; g.lineCap = g.lineJoin = 'round';
+  sc.shapes[i%5](g); sc.marks[Math.floor(i/5)](g);
+  if(code>=32) L(g,0,-1,4,-1); // capital letter
+  g.restore();
+}
+
+/* ---------- Text layout (keeps Arabic letters joined) ---------- */
+const AR_LETTER = /[\u0620-\u064A\u0671-\u06D3\u06FA-\u06FF\u0750-\u077F]/;
+const MARK = /[\u064B-\u065F\u0670]/;
+const NO_FORWARD = /[\u0621-\u0625\u0627\u0629\u062F-\u0632\u0648\u0671-\u0673\u0675\u0688-\u0699\u06C0\u06C3-\u06CB\u06D2\u06D3]/;
+function strong(ch){
+  if(isAlien(ch)) return 'ltr';
+  if(/[0-9\u0660-\u0669\u06F0-\u06F9A-Za-z\u00C0-\u024F]/.test(ch)) return 'ltr';
+  if(AR_LETTER.test(ch) || MARK.test(ch) || /[\u0590-\u05FF\u061F\u061B\u060C]/.test(ch)) return 'rtl';
+  return null;
+}
+function runsOf(ln){
+  const d = ln.cells.map(c => strong(c.t));
+  for(let i=0;i<d.length;i++){
+    if(d[i]) continue;
+    let j = i; while(j<d.length && !d[j]) j++;
+    const a = i ? d[i-1] : ln.dir, b = j<d.length ? d[j] : ln.dir;
+    d.fill(a===b ? a : ln.dir, i, j); i = j-1;
+  }
+  const runs = [];
+  d.forEach((dir,i)=>{
+    const r = runs[runs.length-1];
+    const alien = isAlien(ln.cells[i].t);
+    if(r && r.dir===dir && r.alien===alien) r.end = i+1; else runs.push({dir, alien, start:i, end:i+1});
+  });
+  return runs;
+}
+function setFont(g){ g.font = `${S.size}px ${S.font}`; g.textBaseline = 'alphabetic'; }
+/* Width of the first n cells of a run, using the joined letter shapes. */
+function prefix(g, cells, r, n){
+  if(r.alien) return n*S.size*.66;
+  let s = cells.slice(r.start, r.start+n).map(c=>c.t).join('');
+  if(n>0 && n<r.end-r.start){
+    const before = s.replace(new RegExp(MARK,'g'),'').slice(-1);
+    const after = cells.slice(r.start+n, r.end).map(c=>c.t).find(t=>!MARK.test(t)) || '';
+    if(AR_LETTER.test(before) && !NO_FORWARD.test(before) && AR_LETTER.test(after) && after!=='ء') s += '\u200D';
+  }
+  g.direction = r.dir;
+  return g.measureText(s).width;
+}
+function layout(g, ln){
+  setFont(g);
+  const runs = runsOf(ln);
+  runs.forEach(r => r.w = prefix(g, ln.cells, r, r.end-r.start));
+  const width = runs.reduce((a,r)=>a+r.w, 0);
+  let x = ln.dir==='rtl' ? W()-MX : MX;
+  runs.forEach(r=>{
+    if(ln.dir==='rtl'){ x -= r.w; r.x = x; } else { r.x = x; x += r.w; }
+  });
+  return {runs, width};
+}
+/* x position of the carriage before cell number i */
+function caretX(g, ln, i){
+  if(!ln.cells.length) return ln.dir==='rtl' ? W()-MX : MX;
+  const {runs} = layout(g, ln);
+  const r = runs.find(r => i>r.start && i<=r.end) || runs[0];
+  const p = prefix(g, ln.cells, r, i-r.start);
+  return r.dir==='rtl' ? r.x+r.w-p : r.x+p;
+}
+const PAPERS = {
+  white:{bg:'#fcfbf9'}, cream:{bg:'#f4ebd8'}, parchment:{bg:'#e9d7b9',age:.2}, manuscript:{bg:'#dcc28f',age:.35,stains:14},
+  kraft:{bg:'#bd9465',fibres:true}, lined:{bg:'#fbfaf5',rule:'#9bbbe0',margin:'#d9706a'}, legal:{bg:'#f8e98c',rule:'#8fb0c4',margin:'#cf5f58'},
+  grid:{bg:'#fafcf8',grid:'rgba(60,140,110,.28)'}, dots:{bg:'#faf9f4',dots:'rgba(60,60,70,.35)'},
+  airmail:{bg:'#f7f4ea',airmail:true}, blueprint:{bg:'#1f4e86',grid:'rgba(255,255,255,.16)',dark:true}, black:{bg:'#1c1b1a',dark:true}
+};
+const paint = c => c==='tape' ? '#fdfcf8' : (c==='#1a1917' && PAPERS[S.paperType].dark) ? '#f1ede2' : c;
+
+function overGlyph(g,o,x,y){
+  if(isAlien(o.t)) glyph(g,o.t,x,y,S.size,paint(o.c));
+  else { g.fillStyle = paint(o.c); g.textAlign = 'center'; g.fillText(o.t, x+S.size*.33, y); }
+}
+function drawLine(g, ln, row){
+  if(!ln.cells.length) return;
+  const y = MY + row*lineH() + S.size*1.1;
+  const {runs} = layout(g, ln);
+  runs.forEach(r=>{
+    const cells = ln.cells.slice(r.start, r.end);
+    if(r.alien){
+      cells.forEach((c,i)=>[c,...(c.over||[])].forEach(o=>overGlyph(g,o,r.x+i*S.size*.66,y)));
+      return;
+    }
+    const text = cells.map(c=>c.t).join('');
+    const spans = cells.map((c,i)=>{
+      const a = prefix(g, ln.cells, r, i), b = prefix(g, ln.cells, r, i+1);
+      return r.dir==='rtl' ? [r.x+r.w-b, r.x+r.w-a] : [r.x+a, r.x+b];
+    });
+    g.direction = r.dir; g.textAlign = 'left';
+    const draw = color => { g.fillStyle = paint(color); g.fillText(text, r.x, y); };
+    // Draw the whole word each time and clip it per color, so joining never breaks
+    const groups = [];
+    cells.forEach((c,i)=>{
+      if(MARK.test(c.t)) return;
+      const [l,rt] = spans[i], p = groups[groups.length-1];
+      if(p && p.c===c.c){ p.l = Math.min(p.l,l); p.r = Math.max(p.r,rt); } else groups.push({c:c.c,l,r:rt});
+    });
+    if(groups.length<2) draw((groups[0]||cells[0]).c);
+    else groups.forEach(q=>{
+      const left = q.l<=r.x+.5 ? q.l-S.size : q.l, right = q.r>=r.x+r.w-.5 ? q.r+S.size : q.r;
+      g.save(); g.beginPath(); g.rect(left, y-S.size*1.6, right-left, S.size*2.4); g.clip(); draw(q.c); g.restore();
+    });
+    // Overstruck characters
+    cells.forEach((c,i)=>(c.over||[]).forEach(o=>{
+      g.fillStyle = paint(o.c); g.textAlign = 'center';
+      if(isAlien(o.t)) glyph(g,o.t,spans[i][0],y,S.size,paint(o.c)); else g.fillText(o.t, (spans[i][0]+spans[i][1])/2, y);
+    }));
+  });
+}
+
+/* ---------- Stamps ---------- */
+function rng(seed){ return ()=> (seed = (seed*16807) % 2147483647) / 2147483647; }
+const dims = s => s.shape==='round' ? [s.size,s.size] : s.shape==='oval' ? [s.size*1.45,s.size*.85] : [s.size*1.55,s.size*.7];
+
+function stampImage(s, scale){
+  const key = [s.text,s.mid,s.sub,s.curve,s.stars,s.color,s.shape,s.size,s.wear,scale].join('|');
+  if(s.cache && s.cacheKey===key) return s.cache;
+  const [w,h] = dims(s), pad = 8;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil((w+pad*2)*scale); c.height = Math.ceil((h+pad*2)*scale);
+  const g = c.getContext('2d');
+  g.scale(scale,scale); g.translate(pad+w/2, pad+h/2);
+  g.strokeStyle = g.fillStyle = s.color;
+  const frame = (inset, lw) => {
+    g.lineWidth = lw; g.beginPath();
+    if(s.shape==='rect'){
+      const x=-w/2+inset, y=-h/2+inset, ww=w-inset*2, hh=h-inset*2, r=8;
+      g.moveTo(x+r,y); g.arcTo(x+ww,y,x+ww,y+hh,r); g.arcTo(x+ww,y+hh,x,y+hh,r);
+      g.arcTo(x,y+hh,x,y,r); g.arcTo(x,y,x+ww,y,r); g.closePath();
+    } else g.ellipse(0,0,w/2-inset,h/2-inset,0,0,Math.PI*2);
+    g.stroke();
+  };
+  frame(2, s.size*.03); frame(s.size*.07, s.size*.012);
+  const fit = (t, start, y, maxW) => {
+    if(!t) return;
+    let fs = start;
+    const set = () => g.font = `700 ${fs}px 'Amiri','Special Elite',serif`;
+    set(); while(g.measureText(t).width>maxW && fs>5){ fs -= .5; set(); }
+    g.direction = /[\u0600-\u06FF]/.test(t) ? 'rtl' : 'ltr';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t,0,y);
+  };
+  if(s.curve && s.shape!=='rect'){
+    frame(s.size*.25, s.size*.012);
+    const rx = w/2-s.size*.16, ry = h/2-s.size*.16;
+    arcText(g, s.text, rx, ry, s.size*.115, true, s.sub ? 150 : 210, s.color, scale);
+    arcText(g, s.sub, rx, ry, s.size*.10, false, 130, s.color, scale);
+    if(s.stars){ star(g,-rx,0,s.size*.045); star(g,rx,0,s.size*.045); }
+    fit(s.mid, s.size*.2, 0, (w/2-s.size*.27)*1.8);
+  } else {
+    const maxW = w*(s.shape==='rect' ? (s.stars ? .64 : .82) : .66);
+    const rows = [[s.text,.2],[s.mid,.15],[s.sub,.12]].filter(r=>r[0]);
+    const gap = Math.min(s.size*.19, h*.23);
+    rows.forEach(([t,f],i)=>fit(t, s.size*f, (i-(rows.length-1)/2)*gap, maxW));
+    if(s.stars){ const x = w/2-s.size*(s.shape==='rect' ? .17 : .15); star(g,-x,0,s.size*.05); star(g,x,0,s.size*.05); }
+  }
+  // Worn rubber: punch small holes out of the ink
+  g.globalCompositeOperation = 'destination-out';
+  const rand = rng(s.seed), n = Math.round(w*h*.09*s.wear);
+  for(let i=0;i<n;i++){
+    g.globalAlpha = .35+rand()*.65;
+    g.beginPath(); g.arc((rand()-.5)*w, (rand()-.5)*h, .3+rand()*1.1, 0, Math.PI*2); g.fill();
+  }
+  s.cache = c; s.cacheKey = key;
+  return c;
+}
+function star(g,x,y,r){
+  g.beginPath();
+  for(let i=0;i<10;i++){
+    const a = -Math.PI/2+i*Math.PI/5, q = i%2 ? r*.42 : r;
+    g.lineTo(x+Math.cos(a)*q, y+Math.sin(a)*q);
+  }
+  g.closePath(); g.fill();
+}
+/* Bend a line of text along an ellipse. The text is shaped as one piece first and then
+   bent in thin slices, so Arabic letters stay joined. */
+function arcText(g, text, rx, ry, size, top, maxDeg, color, scale){
+  if(!text) return;
+  const mid = top ? -Math.PI/2 : Math.PI/2, way = top ? 1 : -1, span = maxDeg*Math.PI/180;
+  const pts = [{t:mid-way*span/2, s:0}], N = 400;
+  for(let i=1;i<=N;i++){
+    const t = mid+way*span*(i/N-.5), a = pts[i-1];
+    pts.push({t, s:a.s+Math.hypot(rx*(Math.cos(t)-Math.cos(a.t)), ry*(Math.sin(t)-Math.sin(a.t)))});
+  }
+  const total = pts[N].s;
+  let fs = size;
+  const font = () => `700 ${fs}px 'Amiri','Special Elite',serif`;
+  g.font = font(); while(g.measureText(text).width>total && fs>4){ fs -= .5; g.font = font(); }
+  const tw = g.measureText(text).width+4, th = fs*2;
+  const strip = document.createElement('canvas');
+  const k = scale*2;
+  strip.width = Math.ceil(tw*k); strip.height = Math.ceil(th*k);
+  const c = strip.getContext('2d');
+  c.scale(k,k); c.font = font(); c.fillStyle = color; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.direction = /[\u0600-\u06FF]/.test(text) ? 'rtl' : 'ltr';
+  c.fillText(text, tw/2, th/2);
+  let j = 1;
+  for(let u=0;u<tw;u+=1){
+    const pos = total/2-tw/2+u+.5;
+    while(j<N && pts[j].s<pos) j++;
+    const a = pts[j-1], b = pts[j], t = a.t+(b.t-a.t)*Math.max(0,Math.min(1,(pos-a.s)/(b.s-a.s)));
+    g.save(); g.translate(rx*Math.cos(t), ry*Math.sin(t));
+    g.rotate(Math.atan2(way*ry*Math.cos(t), -way*rx*Math.sin(t)));
+    g.drawImage(strip, u*k, 0, Math.min(k, strip.width-u*k), strip.height, -.5, -th/2, 1.35, th);
+    g.restore();
+  }
+}
+function drawStamp(g, s, scale){
+  const img = stampImage(s, scale), w = img.width/scale, h = img.height/scale;
+  g.save(); g.translate(s.x,s.y); g.rotate(s.rot*Math.PI/180);
+  g.globalAlpha = s.opacity; g.globalCompositeOperation = PAPERS[S.paperType].dark ? 'source-over' : 'multiply';
+  g.drawImage(img,-w/2,-h/2,w,h); g.restore();
+}
+function hitStamp(x,y){
+  for(let i=S.stamps.length-1;i>=0;i--){
+    const s = S.stamps[i], a = -s.rot*Math.PI/180, dx = x-s.x, dy = y-s.y;
+    const lx = dx*Math.cos(a)-dy*Math.sin(a), ly = dx*Math.sin(a)+dy*Math.cos(a), [w,h] = dims(s);
+    if(Math.abs(lx)<=w/2 && Math.abs(ly)<=h/2) return s;
+  }
+  return null;
+}
+const FIELDS = {sText:'text', sMid:'mid', sCurve:'curve', sStars:'stars', sSub:'sub', sColor:'color', sShape:'shape', sSize:'size', sRot:'rot', sOp:'opacity', sWear:'wear'};
+function readControls(){
+  const s = {};
+  for(const [id,k] of Object.entries(FIELDS)){ const el = $(id); s[k] = el.type==='checkbox' ? el.checked : el.type==='range' ? +el.value : el.value.trim(); }
+  if(!s.text && !s.mid && !s.sub) s.mid = 'معتمد';
+  return s;
+}
+function select(s){
+  S.sel = s;
+  if(s) for(const [id,k] of Object.entries(FIELDS)) $(id)[$(id).type==='checkbox' ? 'checked' : 'value'] = s[k];
+}
+function snapshot(){
+  S.history.push(S.stamps.map(({cache,cacheKey,...s})=>s));
+  if(S.history.length>40) S.history.shift();
+}
+
+/* ---------- Page drawing (screen and export share this) ---------- */
+const today = loc => new Intl.DateTimeFormat(loc,{day:'numeric',month:'long',year:'numeric',numberingSystem:'latn'}).format(new Date());
+function drawPaper(g,w,h){
+  const p = PAPERS[S.paperType], rand = rng(7);
+  g.fillStyle = p.bg; g.fillRect(0,0,w,h);
+  g.fillStyle = p.dark ? 'rgba(255,255,255,.05)' : 'rgba(100,70,30,.06)';
+  for(let i=0;i<w*h/180;i++) g.fillRect(rand()*w, rand()*h, 1, 1);
+  if(p.fibres){
+    g.strokeStyle = 'rgba(70,40,15,.2)'; g.lineWidth = .7;
+    for(let i=0;i<w*h/500;i++){ const x=rand()*w, y=rand()*h; g.beginPath(); g.moveTo(x,y); g.lineTo(x+rand()*8-4,y+rand()*3-1.5); g.stroke(); }
+  }
+  for(let i=0;i<(p.stains||0);i++){
+    const x=rand()*w, y=rand()*h, r=15+rand()*80, q=g.createRadialGradient(x,y,0,x,y,r);
+    q.addColorStop(0,'rgba(125,80,30,.16)'); q.addColorStop(1,'rgba(125,80,30,0)');
+    g.fillStyle = q; g.fillRect(x-r,y-r,r*2,r*2);
+  }
+  const hline = (y,c,t=1) => { g.fillStyle=c; g.fillRect(0,y,w,t); };
+  const vline = (x,c,t=1) => { g.fillStyle=c; g.fillRect(x,0,t,h); };
+  if(p.rule){
+    for(let y=MY+S.size*1.1+5; y<h-20; y+=lineH()) hline(y,p.rule);
+    vline(S.dir==='rtl' ? w-MX+10 : MX-10, p.margin, 1.5);
+  }
+  if(p.grid){ for(let y=0;y<h;y+=20) hline(y,p.grid); for(let x=0;x<w;x+=20) vline(x,p.grid); }
+  if(p.dots){ g.fillStyle=p.dots; for(let y=20;y<h;y+=20) for(let x=20;x<w;x+=20) g.fillRect(x-1,y-1,2,2); }
+  if(p.airmail){
+    g.save(); g.beginPath(); g.rect(0,0,w,h); g.rect(16,16,w-32,h-32); g.clip('evenodd');
+    for(let x=-h, i=0; x<w+h; x+=22, i++){
+      g.fillStyle = i%2 ? '#2c5296' : '#c23b34';
+      g.beginPath(); g.moveTo(x,0); g.lineTo(x+13,0); g.lineTo(x+13-h,h); g.lineTo(x-h,h); g.fill();
+    }
+    g.restore();
+  }
+  const v = g.createRadialGradient(w/2,h/2,Math.min(w,h)*.35,w/2,h/2,Math.max(w,h)*.72);
+  v.addColorStop(0,'rgba(90,60,25,0)'); v.addColorStop(1,`rgba(90,60,25,${p.age||.1})`);
+  g.fillStyle = v; g.fillRect(0,0,w,h);
+}
+function drawPage(g, scale, screen){
+  const w = W(), h = H();
+  g.setTransform(scale,0,0,scale,0,0);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  drawPaper(g,w,h);
+  if(screen && S.margins){
+    g.strokeStyle = 'rgba(80,130,180,.4)'; g.setLineDash([5,4]); g.lineWidth = 1;
+    g.strokeRect(MX,MY,w-MX*2,h-MY*2); g.setLineDash([]);
+  }
+  S.lines.forEach((ln,i)=>drawLine(g,ln,i));
+  S.stamps.forEach(s=>drawStamp(g,s,scale));
+  if(S.dateOn){
+    const rtl = S.dir==='rtl';
+    g.font = `${Math.round(S.size*.8)}px ${S.font}`; g.fillStyle = paint('#1a1917'); g.textBaseline = 'alphabetic';
+    g.direction = rtl ? 'rtl' : 'ltr'; g.textAlign = 'left';
+    const d = today(rtl ? 'ar-DZ' : 'en-GB');
+    g.fillText(d, rtl ? MX : w-MX-g.measureText(d).width, h-MY/2);
+  }
+  if(screen && !S.stampMode){
+    g.fillStyle = '#b82923';
+    g.fillRect(caretX(g,line(),S.col)-1, MY+S.li*lineH()+S.size*1.4, 2, 5);
+  }
+  if(screen && S.stampMode && S.sel){
+    const s = S.sel, [sw,sh] = dims(s);
+    g.save(); g.translate(s.x,s.y); g.rotate(s.rot*Math.PI/180);
+    g.strokeStyle = '#2674d9'; g.setLineDash([6,4]); g.lineWidth = 1.5;
+    g.strokeRect(-sw/2-6,-sh/2-6,sw+12,sh+12); g.restore();
+  }
+}
+function render(){
+  const k = 2;
+  if(paper.width!==W()*k || paper.height!==H()*k){
+    paper.width = W()*k; paper.height = H()*k;
+    paper.style.width = W()+'px'; paper.style.height = H()+'px';
+  }
+  drawPage(ctx,k,true);
+  const head = $('head'), rail = $('rail');
+  rail.style.display = S.scroll || S.stampMode ? 'none' : '';
+  if(!S.scroll && !S.stampMode){
+    const cx = caretX(ctx,line(),S.col);
+    // Printhead mode: the sheet only feeds up line by line and is shrunk to fit the screen
+    const k = S.headMoves ? Math.min(1,(innerWidth-20)/W()) : 1;
+    const tx = S.headMoves ? (innerWidth-W()*k)/2 : innerWidth/2-cx;
+    const ty = innerHeight*.42 - (MY+S.li*lineH()+S.size)*k;
+    paper.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
+    head.style.left = (S.headMoves ? tx+cx*k : innerWidth/2)+'px';
+  }
+  $('status').textContent = S.full ? 'Page is full' : `Line ${S.li+1} • Col ${S.col+1} • ${line().dir.toUpperCase()}`;
+}
+
+/* ---------- Typing ---------- */
+function wrap(row){
+  const ln = S.lines[row], max = W()-MX*2;
+  if(layout(ctx,ln).width<=max || ln.cells.length<2) return;
+  if((row+2)*lineH() > H()-MY*2){ ln.cells.pop(); S.col = Math.min(S.col,ln.cells.length); S.full = true; return; }
+  let cut = ln.cells.length-1;
+  while(cut>0 && ln.cells[cut].t!==' ') cut--;
+  const atSpace = cut>0;
+  if(!atSpace) cut = ln.cells.length-1;
+  const tail = ln.cells.splice(cut);
+  if(atSpace) tail.shift();
+  let next = S.lines[row+1];
+  const room = (S.lines.length+1)*lineH() <= H()-MY*2;
+  if(!next || (next.soft===undefined && next.cells.length && room)){
+    next = {dir:ln.dir, cells:[]}; S.lines.splice(row+1,0,next);
+    if(S.li>row) S.li++;
+  } else if(atSpace && next.soft!==undefined && next.cells.length) tail.push({t:' ', c:S.ink});
+  next.soft = atSpace ? ' ' : '';
+  next.cells.unshift(...tail);
+  if(S.li===row && S.col>cut){ S.li++; S.col = Math.max(0, S.col-cut-(atSpace?1:0)); S.bell = false; play('return'); }
+  wrap(row+1);
+}
+function type(text){
+  if(S.stampMode) return;
+  S.full = false;
+  for(let t of text){
+    if(S.full) break;
+    if(t==='\n'){ newLine(); continue; }
+    if(S.script>=0 && /[a-z]/i.test(t)) t = encode(S.script,t);
+    const ln = line(), cell = {t, c:S.ink}, old = ln.cells[S.col];
+    if(!ln.cells.length) ln.dir = strong(t) || S.dir;
+    if(!old) ln.cells.push(cell);
+    else {
+      if(!S.erase && S.ink!=='tape' && old.t.trim() && t.trim() && old.t!==t) cell.over = [...(old.over||[]), {t:old.t,c:old.c}];
+      ln.cells[S.col] = cell;
+    }
+    S.col++;
+    wrap(S.li);
+  }
+  if(text===' ') play('space'); else { play('key'); $('arm').classList.remove('strike'); void $('arm').offsetWidth; $('arm').classList.add('strike'); }
+  if(!S.bell && layout(ctx,line()).width > (W()-MX*2)*.85){ play('bell'); S.bell = true; }
+  render();
+}
+function newLine(){
+  if((S.li+2)*lineH() > H()-MY*2){ S.full = true; render(); return; }
+  S.li++; S.col = 0; S.bell = false;
+  if(!S.lines[S.li]) S.lines[S.li] = {dir:S.dir, cells:[]};
+  play('return'); render();
+}
+function backspace(){
+  if(S.stampMode) return;
+  S.full = false; play('key');
+  if(S.col>0){ S.col--; if(S.erase) line().cells.splice(S.col,1); }
+  else if(S.li>0){ S.li--; S.col = line().cells.length; }
+  render();
+}
+
+/* ---------- Keyboards ---------- */
+// code, English, English shift, Arabic, Arabic shift
+const ROWS = [
+ [['Digit1','1','!','١','!'],['Digit2','2','@','٢','@'],['Digit3','3','#','٣','#'],['Digit4','4','$','٤','$'],['Digit5','5','%','٥','%'],['Digit6','6','^','٦','^'],['Digit7','7','&','٧','&'],['Digit8','8','*','٨','*'],['Digit9','9','(','٩',')'],['Digit0','0',')','٠','('],['Minus','-','_','-','_'],['Equal','=','+','=','+']],
+ [['Backquote','`','~','ذ','ّ'],['KeyQ','q','Q','ض','َ'],['KeyW','w','W','ص','ً'],['KeyE','e','E','ث','ُ'],['KeyR','r','R','ق','ٌ'],['KeyT','t','T','ف','لإ'],['KeyY','y','Y','غ','إ'],['KeyU','u','U','ع','‘'],['KeyI','i','I','ه','÷'],['KeyO','o','O','خ','×'],['KeyP','p','P','ح','؛'],['BracketLeft','[','{','ج','<'],['BracketRight',']','}','د','>']],
+ [['KeyA','a','A','ش','ِ'],['KeyS','s','S','س','ٍ'],['KeyD','d','D','ي',']'],['KeyF','f','F','ب','['],['KeyG','g','G','ل','لأ'],['KeyH','h','H','ا','أ'],['KeyJ','j','J','ت','ـ'],['KeyK','k','K','ن','،'],['KeyL','l','L','م','/'],['Semicolon',';',':','ك',':'],['Quote',"'",'"','ط','"']],
+ [['KeyZ','z','Z','ئ','~'],['KeyX','x','X','ء','ْ'],['KeyC','c','C','ؤ','}'],['KeyV','v','V','ر','{'],['KeyB','b','B','لا','لآ'],['KeyN','n','N','ى','آ'],['KeyM','m','M','ة','’'],['Comma',',','<','و',','],['Period','.','>','ز','.'],['Slash','/','?','ظ','؟']]
+];
+const byCode = Object.fromEntries(ROWS.flat().map(k=>[k[0],k]));
+const keyEls = {};
+function icon(ch, size, color){
+  const c = document.createElement('canvas'), k = 2, w = size*.66, h = size*1.1;
+  c.width = w*k; c.height = h*k; c.style.width = w+'px'; c.style.height = h+'px';
+  const g = c.getContext('2d'); g.scale(k,k); glyph(g,ch,0,size*.92,size,color);
+  return c;
+}
+function guide(){
+  const az = 'abcdefghijklmnopqrstuvwxyz';
+  const box = $('guideBox');
+  box.innerHTML = `<button id="closeGuide">Close</button><h2>Alien alphabet guide</h2>
+  <p>Pick an alphabet in the toolbar, then type as usual. Every alien letter sits on the same key as its English letter, on both the physical and on-screen keyboards.</p>
+  <ul><li>Letters run left to right.</li><li>A capital letter has a bar above it (use Shift or Caps).</li><li>Numbers, spaces and punctuation stay the same.</li><li>Pasted English text is converted too.</li><li>You can mix alphabets and English on one page. Text already typed keeps its alphabet.</li></ul>`;
+  SCRIPTS.forEach((sc,n)=>{
+    const h = document.createElement('h3'); h.textContent = sc.name;
+    const p = document.createElement('div'); p.textContent = sc.about;
+    const chart = document.createElement('div'); chart.className = 'chart';
+    for(const ch of az){
+      const d = document.createElement('div');
+      d.append(icon(encode(n,ch),36,'#1a1917'), ch.toUpperCase()); chart.append(d);
+    }
+    box.append(h,p,chart);
+  });
+  $('closeGuide').onclick = ()=>$('guide').classList.remove('open');
+  $('guide').classList.add('open');
+  box.scrollTop = 0;
+}
+function keyboard(){
+  const kb = $('kb'); kb.innerHTML = '';
+  const ar = S.dir==='rtl';
+  const btn = (row,label,cls,fn) => {
+    const b = document.createElement('button');
+    b.className = 'key '+cls; b.textContent = label;
+    b.onpointerdown = e => { e.preventDefault(); audio(); fn(); };
+    row.appendChild(b); return b;
+  };
+  const shift = () => { S.shift = !S.shift; keyboard(); };
+  ROWS.forEach((keys,i)=>{
+    const row = document.createElement('div'); row.className = 'row'; kb.appendChild(row);
+    if(i===2) btn(row,'CAPS','wide'+(S.caps?' on':''),()=>{ S.caps = !S.caps; keyboard(); });
+    if(i===3) btn(row,'SHIFT','wide'+(S.shift?' on':''),shift);
+    keys.forEach(k=>{
+      let ch = ar ? (S.shift?k[4]:k[3]) : (S.shift?k[2]:k[1]);
+      if(!ar && S.caps && /^[a-z]$/i.test(ch)) ch = S.shift ? ch.toLowerCase() : ch.toUpperCase();
+      const b = keyEls[k[0]] = btn(row, MARK.test(ch) ? 'ـ'+ch : ch, '', ()=>{ type(ch); if(S.shift) shift(); });
+      if(!ar && S.script>=0 && /^[a-z]$/i.test(ch)){
+        const tag = document.createElement('small'); tag.textContent = ch;
+        b.replaceChildren(icon(encode(S.script,ch), 20, '#f3ece1'), tag);
+        b.setAttribute('aria-label', ch);
+      }
+    });
+    if(i===0) btn(row,'⌫','wide',backspace);
+    if(i===2) btn(row, ar?'إرجاع':'RETURN','wide',newLine);
+  });
+  const row = document.createElement('div'); row.className = 'row'; kb.appendChild(row);
+  btn(row, ar?'مسافة':'SPACE','space',()=>type(' '));
+}
+const inField = e => /INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+addEventListener('keydown', e=>{
+  if($('guide').classList.contains('open')){ if(e.key==='Escape') $('guide').classList.remove('open'); return; }
+  if(inField(e) || e.ctrlKey || e.metaKey || (e.altKey && !e.getModifierState('AltGraph'))) return;
+  if(S.stampMode){
+    if((e.key==='Delete'||e.key==='Backspace') && S.sel){ e.preventDefault(); $('sDelete').click(); }
+    return;
+  }
+  const k = e.key;
+  const flash = c => { const b = keyEls[c]; if(b){ b.classList.add('down'); setTimeout(()=>b.classList.remove('down'),100); } };
+  if(k==='Enter') newLine();
+  else if(k==='Backspace') backspace();
+  else if(k==='Tab') type('    ');
+  else if(k==='ArrowLeft'||k==='ArrowRight'){
+    const fwd = (k==='ArrowRight') === (line().dir==='ltr');
+    S.col = Math.max(0, Math.min(line().cells.length, S.col+(fwd?1:-1))); render();
+  } else if(k==='ArrowUp'||k==='ArrowDown'){
+    S.li = Math.max(0, Math.min(S.lines.length-1, S.li+(k==='ArrowUp'?-1:1)));
+    S.col = Math.min(S.col, line().cells.length); render();
+  } else if(k.length===1 || k==='لا'){
+    const m = byCode[e.code];
+    // Arabic mode with a Latin system keyboard: use the standard Arabic layout
+    const ch = S.dir==='rtl' && m && /^[\x21-\x7e]$/.test(k) && !e.code.startsWith('Digit') ? m[e.shiftKey?4:3] : k;
+    flash(e.code); type(ch);
+  } else return;
+  e.preventDefault();
+});
+addEventListener('paste', e=>{
+  if(inField(e) || S.stampMode || $('guide').classList.contains('open')) return;
+  e.preventDefault();
+  type(e.clipboardData.getData('text').replace(/\r/g,'').replace(/\t/g,'    '));
+});
+
+/* ---------- Pointer: move cursor, place and drag stamps ---------- */
+function point(e){
+  const r = paper.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*W()/r.width, y:(e.clientY-r.top)*H()/r.height};
+}
+let drag = null;
+paper.addEventListener('pointerdown', e=>{
+  e.preventDefault(); document.activeElement.blur(); audio();
+  const p = point(e);
+  if(!S.stampMode){
+    const row = Math.max(0, Math.min(S.lines.length-1, Math.floor((p.y-MY)/lineH())));
+    S.li = row; let best = 0, dist = Infinity;
+    for(let i=0;i<=line().cells.length;i++){
+      const d = Math.abs(caretX(ctx,line(),i)-p.x);
+      if(d<dist){ dist = d; best = i; }
+    }
+    S.col = best; render(); return;
+  }
+  let s = hitStamp(p.x,p.y);
+  snapshot();
+  if(!s){
+    s = {...readControls(), x:p.x, y:p.y, seed:1+Math.floor(Math.random()*1e9)};
+    S.stamps.push(s); play('stamp');
+  }
+  select(s);
+  drag = {s, dx:s.x-p.x, dy:s.y-p.y};
+  paper.setPointerCapture(e.pointerId);
+  render();
+});
+paper.addEventListener('pointermove', e=>{
+  if(!drag) return;
+  const p = point(e);
+  drag.s.x = Math.max(0, Math.min(W(), p.x+drag.dx));
+  drag.s.y = Math.max(0, Math.min(H(), p.y+drag.dy));
+  render();
+});
+paper.addEventListener('pointerup', ()=>drag=null);
+paper.addEventListener('pointercancel', ()=>drag=null);
+
+/* ---------- Toolbar ---------- */
+function setStampMode(on){
+  S.stampMode = on; S.sel = null; drag = null;
+  paper.classList.toggle('stamping',on);
+  $('panel').classList.toggle('open',on);
+  $('panel').style.top = $('toolbar').getBoundingClientRect().bottom+6+'px';
+  $('stampBtn').classList.toggle('active',on);
+  $('head').style.display = on ? 'none' : '';
+  // Stamp mode shows the sheet in scroll view so the whole page is reachable
+  setScroll(on ? true : S.userScroll);
+  if(on){ stage.scrollTop = 0; $('kb').classList.add('off'); }
+  else $('kb').classList.toggle('off', !$('kbBtn').classList.contains('active'));
+}
+function setScroll(on){
+  S.scroll = !!on; stage.classList.toggle('scroll',S.scroll);
+  $('scrollBtn').textContent = 'Scroll: '+(S.scroll?'ON':'OFF');
+  $('scrollBtn').classList.toggle('active',S.scroll);
+  render();
+}
+$('stampBtn').onclick = ()=>setStampMode(!S.stampMode);
+$('sDone').onclick = ()=>setStampMode(false);
+$('sDelete').onclick = ()=>{ if(!S.sel) return; snapshot(); S.stamps = S.stamps.filter(s=>s!==S.sel); S.sel = null; render(); };
+$('sUndo').onclick = ()=>{ if(!S.history.length) return; S.stamps = S.history.pop(); S.sel = null; render(); };
+$('today').onclick = ()=>{ $('sMid').value = new Date().toLocaleDateString('en-GB'); $('sMid').dispatchEvent(new Event('input')); };
+for(const [id,k] of Object.entries(FIELDS)){
+  const el = $(id);
+  el.addEventListener('pointerdown', ()=>{ if(S.sel) snapshot(); });
+  el.addEventListener('input', ()=>{ if(S.sel){ S.sel[k] = readControls()[k]; render(); } });
+}
+function setInk(c, el){
+  S.ink = c;
+  document.querySelectorAll('.sw').forEach(b=>b.classList.toggle('active',b===el));
+  $('custInk').style.outline = el ? 'none' : '2px solid #d4af76';
+}
+document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>setInk(b.dataset.ink,b));
+$('custInk').oninput = $('custInk').onclick = e=>setInk(e.target.value,null);
+$('paperSize').onchange = $('cw').onchange = $('ch').onchange = ()=>{
+  const v = $('paperSize').value;
+  $('custom').style.display = v==='custom' ? '' : 'none';
+  const clamp = (n,max) => Math.max(80, Math.min(max, +n||210));
+  [S.wmm,S.hmm] = v==='a4' ? [210,297] : v==='letter' ? [215.9,279.4] : [clamp($('cw').value,420), clamp($('ch').value,594)];
+  reflow();
+};
+function reflow(){
+  S.full = false;
+  for(let i=0;i<S.lines.length;i++) wrap(i);
+  S.li = Math.min(S.li,S.lines.length-1); S.col = Math.min(S.col,line().cells.length);
+  S.stamps.forEach(s=>{ s.x = Math.min(s.x,W()); s.y = Math.min(s.y,H()); });
+  render();
+}
+$('tint').onchange = e=>{ S.paperType = e.target.value; render(); e.target.blur(); };
+async function loadFont(){
+  try{ await Promise.all([document.fonts.load(`20px ${S.font}`,'abc ابت'), document.fonts.load(`700 20px 'Amiri'`,'معتمد')]); }catch(e){}
+  S.stamps.forEach(s=>s.cache=null);
+  render();
+}
+$('font').onchange = e=>{ S.font = e.target.value; e.target.blur(); loadFont().then(reflow); };
+$('fontSize').onchange = e=>{ S.size = Math.max(12,Math.min(48,+e.target.value||20)); e.target.value = S.size; e.target.blur(); reflow(); };
+$('dir').onclick = ()=>{
+  S.dir = S.dir==='ltr' ? 'rtl' : 'ltr';
+  if(S.dir==='rtl'){ S.script = -1; $('script').value = '-1'; }
+  $('dir').textContent = S.dir==='ltr' ? 'LTR (EN)' : 'RTL (عربي)';
+  if(line().cells.length) newLine();
+  if(!line().cells.length) line().dir = S.dir;
+  keyboard(); render();
+};
+$('script').onchange = e=>{
+  S.script = +e.target.value; e.target.blur();
+  if(S.script>=0 && S.dir==='rtl') $('dir').click(); else keyboard();
+};
+$('infoBtn').onclick = e=>{ e.target.blur(); guide(); };
+$('guide').onclick = e=>{ if(e.target.id==='guide') $('guide').classList.remove('open'); };
+$('scrollBtn').onclick = ()=>{ S.userScroll = !S.scroll; setScroll(S.userScroll); };
+const toggle = (id,fn) => $(id).onclick = ()=>fn($(id).classList.toggle('active'));
+toggle('marginBtn', on=>{ S.margins = on; render(); });
+toggle('headBtn', on=>$('head').classList.toggle('off',!on));
+toggle('kbBtn', on=>$('kb').classList.toggle('off',!on));
+toggle('soundBtn', on=>soundOn = on);
+toggle('railBtn', on=>$('rail').classList.toggle('off',!on));
+$('moveBtn').onclick = ()=>{
+  S.headMoves = !S.headMoves;
+  $('moveBtn').textContent = 'Moves: '+(S.headMoves?'Printhead':'Paper');
+  $('moveBtn').classList.toggle('active',S.headMoves);
+  if(S.scroll){ S.userScroll = false; setScroll(false); } else render();
+};
+$('clearTextBtn').onclick = ()=>{
+  if(!confirm('Clear all typed text? Stamps stay.')) return;
+  S.lines = [{dir:S.dir,cells:[]}]; S.li = S.col = 0; S.full = false; S.bell = false; render();
+};
+$('eraseBtn').onclick = ()=>{ S.erase = !S.erase; $('eraseBtn').textContent = 'Erase: '+(S.erase?'ON':'OFF'); $('eraseBtn').classList.toggle('active',S.erase); };
+$('clearBtn').onclick = ()=>{
+  if(!confirm('Clear all typed text and stamps?')) return;
+  S.lines = [{dir:S.dir,cells:[]}]; S.li = S.col = 0; S.stamps = []; S.history = []; S.sel = null; S.full = false; render();
+};
+
+/* ---------- Export ---------- */
+async function pageCanvas(){
+  await loadFont();
+  const c = document.createElement('canvas'), k = 3;
+  c.width = W()*k; c.height = H()*k;
+  drawPage(c.getContext('2d'),k,false);
+  S.stamps.forEach(s=>s.cache=null);
+  return c;
+}
+function askName(ext){
+  const typed = prompt('File name:', S.fileName || 'typewriter page');
+  if(typed===null) return null;
+  S.fileName = typed.replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim().slice(0,80) || 'typewriter page';
+  return `${S.fileName} - ${today('en-GB')}.${ext}`;
+}
+async function exportImage(type){
+  const name = askName(type);
+  if(!name) return;
+  const c = await pageCanvas();
+  c.toBlob(blob=>{
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }, type==='jpg'?'image/jpeg':'image/png', .95);
+}
+$('png').onclick = ()=>exportImage('png');
+$('jpg').onclick = ()=>exportImage('jpg');
+$('pdf').onclick = async ()=>{
+  if(!window.jspdf){ alert('PDF library did not load. Check your internet connection.'); return; }
+  const name = askName('pdf');
+  if(!name) return;
+  const c = await pageCanvas();
+  const pdf = new window.jspdf.jsPDF({orientation:S.wmm>S.hmm?'landscape':'portrait', unit:'mm', format:[S.wmm,S.hmm]});
+  pdf.addImage(c.toDataURL('image/jpeg',.95),'JPEG',0,0,S.wmm,S.hmm);
+  pdf.setProperties({title:S.fileName});
+  pdf.save(name);
+};
+
+$('arm').addEventListener('animationend', ()=>$('arm').classList.remove('strike'));
+const plain = ch => isAlien(ch) ? String.fromCharCode(((ch.charCodeAt(0)-PUA)%32)+((ch.charCodeAt(0)-PUA)%64>=32?65:97)) : ch;
+function pageText(){
+  return S.lines.map((l,i)=>(i ? (l.soft ?? '\n') : '') + l.cells.map(c=>plain(c.t)).join('')).join('').replace(/\n+$/,'');
+}
+const say = m => $('textMsg').textContent = m;
+function textPanel(on){
+  if(on && S.stampMode) setStampMode(false);
+  $('textPanel').classList.toggle('open',on);
+  $('textBtn').classList.toggle('active',on);
+  $('textPanel').style.top = $('toolbar').getBoundingClientRect().bottom+6+'px';
+  if(on){ $('textBox').value = pageText(); say(''); }
+}
+$('textBtn').onclick = e=>{ e.target.blur(); textPanel(!$('textPanel').classList.contains('open')); };
+$('closeTextBtn').onclick = ()=>textPanel(false);
+$('stampBtn').addEventListener('click', ()=>textPanel(false));
+$('copyBtn').onclick = async ()=>{
+  const box = $('textBox');
+  try{ await navigator.clipboard.writeText(box.value); say('Copied.'); }
+  catch(e){ box.select(); say(document.execCommand('copy') ? 'Copied.' : 'Press Ctrl+C to copy.'); }
+};
+$('pasteBtn').onclick = async ()=>{
+  try{ $('textBox').value = await navigator.clipboard.readText(); say('Pasted. Now choose “Add to page” or “Replace page text”.'); }
+  catch(e){ $('textBox').value = ''; $('textBox').focus(); say('Your browser blocked direct paste: press Ctrl+V, or long-press and Paste.'); }
+};
+function insert(replace){
+  const text = $('textBox').value.replace(/\r/g,'').replace(/\t/g,'    ');
+  if(replace){
+    if(!confirm('Replace all text on the page?')) return;
+    S.lines = [{dir:S.dir,cells:[]}]; S.li = S.col = 0;
+  } else {
+    S.li = S.lines.length-1; S.col = line().cells.length;
+    if(line().cells.length){ S.full = false; newLine(); if(S.full){ say('The page is full.'); return; } }
+  }
+  S.full = false; S.bell = true; type(text);
+  say(S.full ? 'The page is full, so some text did not fit.' : 'Done.');
+}
+$('addBtn').onclick = ()=>insert(false);
+$('replaceBtn').onclick = ()=>insert(true);
+$('dateBtn').onclick = ()=>{ S.dateOn = !S.dateOn; $('dateBtn').textContent = 'Date on page: '+(S.dateOn?'ON':'OFF'); $('dateBtn').classList.toggle('active',S.dateOn); render(); };
+addEventListener('resize', render);
+keyboard(); render(); loadFont();
+document.fonts.ready.then(render);
+</script>
+</body>
+</html>
