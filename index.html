@@ -918,5 +918,91 @@ addEventListener('resize', render);
 keyboard(); render(); loadFont();
 document.fonts.ready.then(render);
 </script>
+  
+<!-- =============================== -->
+<!-- GOATCOUNTER ANALYTICS -->
+<!-- =============================== -->
+
+<script>
+    // Configure GoatCounter BEFORE loading count.js
+    window.goatcounter = {
+        // Separate websites by hostname
+        path: function (p) {
+            return location.host + p;
+        }
+    };
+</script>
+
+<!-- GoatCounter tracking -->
+<script
+    data-goatcounter="https://salah.goatcounter.com/count"
+    async
+    src="https://gc.zgo.at/count.js">
+</script>
+
+
+<!-- =============================== -->
+<!-- VISIBLE VISITOR COUNTER -->
+<!-- =============================== -->
+
+<div id="visitor-counter">
+    <span class="counter-icon">👁</span>
+    <span>Visitors:</span>
+    <span id="visitor-count">Loading...</span>
+</div>
+
+<style>
+    #visitor-counter {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        font-size: 12px;
+        color: #888;
+        padding: 10px;
+        font-family: Arial, sans-serif;
+    }
+
+    #visitor-count {
+        font-weight: bold;
+        color: inherit;
+    }
+</style>
+
+<script>
+    // Wait until GoatCounter has loaded
+    (function () {
+        const timer = setInterval(function () {
+
+            if (
+                window.goatcounter &&
+                typeof window.goatcounter.visit_count === "function"
+            ) {
+                clearInterval(timer);
+
+                window.goatcounter.visit_count({
+                    append: "#visitor-count",
+                    type: "html",
+                    path: location.host + location.pathname,
+                    no_branding: true
+                });
+            }
+
+        }, 100);
+
+        // Stop waiting after 10 seconds
+        setTimeout(function () {
+            clearInterval(timer);
+
+            const counter = document.getElementById("visitor-count");
+
+            if (counter && counter.textContent === "Loading...") {
+                counter.textContent = "Unavailable";
+            }
+        }, 10000);
+
+    })();
+</script>
+
 </body>
 </html>
