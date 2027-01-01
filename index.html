@@ -65,7 +65,25 @@ body{margin:0;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;colo
 }
 
 #visitor-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 12px;
     font-weight: 600;
+}
+
+.visitor-loader {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid rgba(212, 175, 118, 0.25);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: visitor-spin 0.7s linear infinite;
+}
+
+@keyframes visitor-spin {
+    to { transform: rotate(360deg); }
 }
 </style>
 </head>
@@ -145,7 +163,10 @@ body{margin:0;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;colo
 <div id="status">
     <span id="status-info"></span>
     <span class="status-visitors">
-        · 👁 Visits: <span id="visitor-count">...</span>
+        · 👁 Visits: 
+        <span id="visitor-count">
+    <span class="visitor-loader"></span>
+</span>
     </span>
 </div>
 
@@ -954,31 +975,46 @@ window.goatcounter = {
 
 <!-- Visitor count inside the existing status bar -->
 <script>
-(function () {
+(async function () {
     const countElement = document.getElementById('visitor-count');
 
-    const timer = setInterval(function () {
-        if (
-            window.goatcounter &&
-            typeof window.goatcounter.visit_count === 'function'
-        ) {
-            clearInterval(timer);
+    try {
+        // Must match the path used by the GoatCounter tracking script
+        const path = location.host + location.pathname + location.search;
 
-            window.goatcounter.visit_count({
-                append: '#visitor-count',
-                type: 'html',
-                path: location.host + location.pathname
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+
+        try {
+            const url =
+                'https://salah.goatcounter.com/counter/' +
+                encodeURIComponent(path) +
+                '.json';
+
+            const response = await fetch(url, {
+                signal: controller.signal
             });
-        }
-    }, 100);
 
-    setTimeout(function () {
-        clearInterval(timer);
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
+            }
 
-        if (countElement && countElement.textContent === '...') {
-            countElement.textContent = 'N/A';
+            const data = await response.json();
+
+            if (data.count === undefined) {
+                throw new Error('Invalid counter response');
+            }
+
+            countElement.textContent = data.count;
+
+        } finally {
+            clearTimeout(timeout);
         }
-    }, 10000);
+
+    } catch (error) {
+        countElement.textContent = 'N/A';
+        console.warn('GoatCounter counter error:', error);
+    }
 })();
 </script>
 
