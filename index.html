@@ -59,6 +59,14 @@ body{margin:0;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;colo
 .chart canvas{display:block;margin:0 auto}
 #guide button{float:right;background:none;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 10px;cursor:pointer}
 #textBox{width:100%;height:min(160px,28vh);resize:vertical;user-select:text;background:#f4ebd8;color:#1a1917;border-radius:8px;padding:8px 10px;font:15px/1.6 'Courier Prime','Amiri',monospace}
+.status-visitors {
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+#visitor-count {
+    font-weight: 600;
+}
 </style>
 </head>
 <body>
@@ -134,7 +142,12 @@ body{margin:0;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;colo
 </div>
 <div class="kb" id="kb"></div>
 <div id="guide" role="dialog" aria-modal="true"><div class="box" id="guideBox"></div></div>
-<div id="status"></div>
+<div id="status">
+    <span id="status-info"></span>
+    <span class="status-visitors">
+        · 👁 Visits: <span id="visitor-count">...</span>
+    </span>
+</div>
 
 <script>
 'use strict';
@@ -543,7 +556,10 @@ function render(){
     paper.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
     head.style.left = (S.headMoves ? tx+cx*k : innerWidth/2)+'px';
   }
-  $('status').textContent = S.full ? 'Page is full' : `Line ${S.li+1} • Col ${S.col+1} • ${line().dir.toUpperCase()}`;
+  /*$('status').textContent = S.full ? 'Page is full' : `Line ${S.li+1} • Col ${S.col+1} • ${line().dir.toUpperCase()}`;*/
+  $('status-info').textContent = S.full
+    ? 'Page is full'
+    : `Line ${S.li+1} • Col ${S.col+1} • ${line().dir.toUpperCase()}`;
 }
 
 /* ---------- Typing ---------- */
@@ -919,89 +935,51 @@ keyboard(); render(); loadFont();
 document.fonts.ready.then(render);
 </script>
   
-<!-- =============================== -->
 <!-- GOATCOUNTER ANALYTICS -->
-<!-- =============================== -->
 
 <script>
-    // Configure GoatCounter BEFORE loading count.js
-    window.goatcounter = {
-        // Separate websites by hostname
-        path: function (p) {
-            return location.host + p;
-        }
-    };
+window.goatcounter = {
+    // Keep different websites separate
+    path: function(p) {
+        return location.host + p;
+    }
+};
 </script>
 
-<!-- GoatCounter tracking -->
 <script
     data-goatcounter="https://salah.goatcounter.com/count"
     async
     src="https://gc.zgo.at/count.js">
 </script>
 
-
-<!-- =============================== -->
-<!-- VISIBLE VISITOR COUNTER -->
-<!-- =============================== -->
-
-<div id="visitor-counter">
-    <span class="counter-icon">👁</span>
-    <span>Visitors:</span>
-    <span id="visitor-count">Loading...</span>
-</div>
-
-<style>
-    #visitor-counter {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 7px;
-        font-size: 12px;
-        color: #888;
-        padding: 10px;
-        font-family: Arial, sans-serif;
-    }
-
-    #visitor-count {
-        font-weight: bold;
-        color: inherit;
-    }
-</style>
-
+<!-- Visitor count inside the existing status bar -->
 <script>
-    // Wait until GoatCounter has loaded
-    (function () {
-        const timer = setInterval(function () {
+(function () {
+    const countElement = document.getElementById('visitor-count');
 
-            if (
-                window.goatcounter &&
-                typeof window.goatcounter.visit_count === "function"
-            ) {
-                clearInterval(timer);
-
-                window.goatcounter.visit_count({
-                    append: "#visitor-count",
-                    type: "html",
-                    path: location.host + location.pathname,
-                    no_branding: true
-                });
-            }
-
-        }, 100);
-
-        // Stop waiting after 10 seconds
-        setTimeout(function () {
+    const timer = setInterval(function () {
+        if (
+            window.goatcounter &&
+            typeof window.goatcounter.visit_count === 'function'
+        ) {
             clearInterval(timer);
 
-            const counter = document.getElementById("visitor-count");
+            window.goatcounter.visit_count({
+                append: '#visitor-count',
+                type: 'html',
+                path: location.host + location.pathname
+            });
+        }
+    }, 100);
 
-            if (counter && counter.textContent === "Loading...") {
-                counter.textContent = "Unavailable";
-            }
-        }, 10000);
+    setTimeout(function () {
+        clearInterval(timer);
 
-    })();
+        if (countElement && countElement.textContent === '...') {
+            countElement.textContent = 'N/A';
+        }
+    }, 10000);
+})();
 </script>
 
 </body>
